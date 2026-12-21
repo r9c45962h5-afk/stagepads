@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="StagePads">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0f13">
+<title>StagePads – Live Backing Tracks</title>
+<style>
+  :root{
+    --bg:#0e0f13; --panel:#171920; --panel2:#20232c; --line:#2c303b;
+    --text:#eef0f4; --mute:#8a90a0; --accent:#38d39f; --red:#e5484d;
+    --amber:#f5a524; --blue:#4c8dff;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;-webkit-touch-callout:none;touch-action:manipulation;
+    padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:#454b5c}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.4;cursor:default;transform:none}
+  input,select{font:inherit;color:var(--text);background:#0b0c10;border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+  input[type=range]{padding:0;accent-color:var(--accent);background:none;border:none}
+  input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+
+  /* ---------- top bar ---------- */
+  .topbar{display:flex;align-items:center;gap:8px;padding:max(8px, env(safe-area-inset-top)) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .topbar > button{flex:none}
+  .brand{font-weight:900;letter-spacing:.06em;margin-right:4px;font-size:15px}
+  .brand b{color:var(--accent)}
+  .setlist-btn{font-weight:700;min-width:180px;text-align:left;display:flex;justify-content:space-between;gap:10px}
+  .setlist-btn small{color:var(--mute);font-weight:500}
+  .toggle.on{background:var(--amber);color:#111;border-color:var(--amber);font-weight:700}
+  .spacer{flex:1}
+  .edit-hint{display:none;color:var(--amber);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+  body.edit .edit-hint{display:block}
+
+  /* ---------- grid ---------- */
+  main{flex:1;min-height:0;padding:10px}
+  .grid{display:grid;gap:10px;height:100%;touch-action:none}
+  .pad{position:relative;border-radius:14px;padding:10px 12px 14px;overflow:hidden;cursor:pointer;
+    display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:0;
+    background:linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 55%, black));
+    border:2px solid rgba(255,255,255,.06);box-shadow:0 2px 10px rgba(0,0,0,.35);
+    transition:box-shadow .15s, border-color .15s, opacity .15s}
+  .pad:active{filter:brightness(1.15)}
+  .pad-num{position:absolute;top:8px;left:10px;font-size:12px;font-weight:800;opacity:.7}
+  .pad-name{font-weight:800;font-size:clamp(13px, 1.2vw + .8vh, 30px);line-height:1.15;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;
+    text-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .pad-meta{font-size:12px;opacity:.8;margin-top:4px;font-variant-numeric:tabular-nums}
+  .pad-prog{position:absolute;left:0;bottom:0;height:6px;width:0;background:rgba(255,255,255,.9)}
+  .pad.empty{background:transparent;border:2px dashed var(--line);box-shadow:none;color:var(--mute);
+    align-items:center;justify-content:center;text-align:center}
+  .pad.empty .plus{font-size:30px;line-height:1}
+  .pad.empty .lbl{font-size:12px}
+  .pad.playing{border-color:#fff;box-shadow:0 0 0 3px var(--accent),0 0 30px color-mix(in srgb,var(--accent) 60%,transparent)}
+  .pad.playing::before{content:"▶ PLAYING";position:absolute;top:7px;right:9px;font-size:11px;font-weight:900;
+    background:var(--accent);color:#06281c;padding:2px 7px;border-radius:6px}
+  .pad.playing.paused::before{content:"❚❚ PAUSED";background:#fff;color:#111}
+  .pad.playing.fading::before{content:"FADING";background:var(--amber);color:#111}
+  .pad.playing.paused{box-shadow:0 0 0 3px #fff}
+  .pad.cue{outline:3px dashed var(--amber);outline-offset:-3px}
+  .pad.cue:not(.playing)::before{content:"NEXT";position:absolute;top:7px;right:9px;font-size:11px;font-weight:900;
+    background:var(--amber);color:#111;padding:2px 7px;border-radius:6px}
+  body.edit .pad:not(.empty){cursor:grab}
+  body.edit .pad:not(.empty)::after{content:"✎";position:absolute;right:10px;bottom:8px;font-size:16px;opacity:.75}
+  body.edit .pad{animation:none}
+  .pad.dragging{opacity:.25}
+  .pad.drop-target{outline:3px solid var(--accent);outline-offset:-3px}
+  .ghost{position:fixed;pointer-events:none;z-index:1000;opacity:.92;transform:scale(1.05) rotate(-1.5deg);box-shadow:0 12px 40px rgba(0,0,0,.6)}
+
+  /* ---------- transport ---------- */
+  .transport{display:flex;gap:12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--panel);border-top:1px solid var(--line);align-items:stretch;flex-wrap:wrap}
+  .now{flex:1 1 300px;min-width:240px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+  .now-top{display:flex;align-items:center;gap:8px;min-width:0}
+  .chip{font-size:11px;font-weight:900;letter-spacing:.06em;padding:3px 8px;border-radius:6px;background:var(--panel2);color:var(--mute);flex:none}
+  .chip.playing{background:var(--accent);color:#06281c}
+  .chip.paused{background:#fff;color:#111}
+  .chip.fading{background:var(--amber);color:#111}
+  .now-name{font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress{height:16px;background:#08090c;border-radius:8px;overflow:hidden;cursor:pointer;border:1px solid var(--line);position:relative}
+  .progress-fill{height:100%;width:0;background:linear-gradient(90deg,#2aa57c,var(--accent))}
+  .times{display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums}
+  .elapsed{color:var(--mute);font-size:15px}
+  .remaining{font-size:24px;font-weight:800}
+  .transport.ending .remaining{color:var(--red);animation:blink 1s steps(2) infinite}
+  .transport.ending .progress-fill{background:var(--red)}
+  @keyframes blink{50%{opacity:.35}}
+  .next-row{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);min-width:0}
+  .next-row b{color:var(--amber);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+  .next-row button{padding:2px 10px;font-size:13px}
+
+  .controls{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+  .ctl{min-width:94px;height:88px;font-size:14px;font-weight:800;letter-spacing:.04em;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:4px;border-radius:14px;padding:6px 10px}
+  .ctl .ic{font-size:26px;line-height:1}
+  .ctl.stop{background:#3a1416;border-color:var(--red);color:#ffb4b6}
+  .ctl.play{background:#0f3326;border-color:var(--accent);color:#9ff0cf}
+  .ctl.restart{background:#12233f;border-color:var(--blue);color:#b5ceff}
+  .ctl.next{background:#2a2410;border-color:#8a7330;color:#f3dc9a}
+  .ctl.fade{position:relative;overflow:hidden;background:#3a2a0a;border-color:var(--amber);color:#ffd88a;min-width:110px}
+  .ctl.fade.active{background:#5a3f08;color:#fff}
+  .ctl.fade > *{position:relative}
+  .fade-fill{position:absolute !important;left:0;top:0;bottom:0;width:0;background:rgba(245,165,36,.45)}
+  .fade-box{display:flex;flex-direction:column;justify-content:center;gap:6px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:14px;padding:8px 10px;min-width:150px}
+  .fade-box .lbl{font-size:11px;font-weight:800;color:var(--mute);letter-spacing:.06em}
+  .fade-row{display:flex;align-items:center;gap:6px}
+  .fade-row button{width:38px;height:34px;padding:0;font-size:20px;font-weight:700}
+  .fade-row .val{flex:1;text-align:center;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--amber)}
+  .fade-box input{width:100%}
+  .master{display:flex;flex-direction:column;justify-content:center;gap:6px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:14px;padding:8px 10px;min-width:130px}
+  .master .lbl{font-size:11px;font-weight:800;color:var(--mute);letter-spacing:.06em;display:flex;justify-content:space-between}
+
+  /* ---------- dialogs ---------- */
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px 22px;
+    width:min(560px,94vw);max-height:90dvh;overflow:auto;-webkit-user-select:text;user-select:text}
+  dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(3px)}
+  dialog h2{margin:0 0 14px;font-size:20px}
+  dialog h3{margin:18px 0 8px;font-size:13px;color:var(--mute);letter-spacing:.06em;text-transform:uppercase}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+  .field > span{font-size:13px;color:var(--mute);font-weight:600}
+  .row{display:flex;gap:8px;align-items:center}
+  .row > input:not([type=range]):not([type=checkbox]){flex:1}
+  .check{display:flex;gap:10px;align-items:center;margin-bottom:12px;cursor:pointer}
+  .dlg-actions{display:flex;gap:8px;margin-top:18px;align-items:center}
+  .primary{background:var(--accent);color:#06281c;border-color:var(--accent);font-weight:800}
+  .danger{background:#3a1416;border-color:var(--red);color:#ffb4b6}
+  .swatches{display:flex;gap:8px;flex-wrap:wrap}
+  .swatch{width:36px;height:36px;border-radius:10px;padding:0;border:2px solid transparent}
+  .swatch.sel{border-color:#fff;box-shadow:0 0 0 2px var(--bg) inset}
+  .filename{font-size:13px;color:var(--mute);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .stepper{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .stepper span{flex:1;font-weight:600}
+  .stepper b{min-width:34px;text-align:center;font-size:20px}
+  .stepper button{width:42px;height:38px;padding:0;font-size:20px}
+  .sl-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .sl-item{display:flex;align-items:center;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);flex-wrap:wrap}
+  .sl-item.current{border-color:var(--accent)}
+  .sl-item .nm{flex:1;min-width:140px;font-weight:700}
+  .sl-item .nm small{display:block;color:var(--mute);font-weight:500;font-size:12px;margin-top:2px}
+  .sl-item button{padding:6px 10px;font-size:13px}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 7px;font-family:inherit;font-size:12px;white-space:nowrap}
+  .note{font-size:13px;color:var(--mute);line-height:1.45}
+
+  .banner{display:none;align-items:center;gap:10px;padding:8px 14px;background:#3a2a0a;border-bottom:1px solid var(--amber);color:#ffd88a;font-size:14px}
+  .banner.show{display:flex}
+  .banner button{white-space:nowrap;flex:none;padding:5px 12px;background:var(--amber);color:#111;border-color:var(--amber);font-weight:800}
+  .pad.missing{filter:grayscale(1) brightness(.6);border:2px dashed var(--red)}
+  .pad.missing .pad-meta{color:#ffb4b6;opacity:1;font-weight:700}
+  .lib-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .lib-head .fold{flex:1;min-width:160px;font-weight:700}
+  .lib-head .fold small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+  .lib-target{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:14px}
+  .lib-target b{color:var(--amber)}
+  .lib-list{list-style:none;margin:8px 0 0;padding:0;max-height:46dvh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+  .lib-list li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+  .lib-list li:last-child{border-bottom:none}
+  .lib-list li:hover{background:var(--panel2)}
+  .lib-list .t{flex:1;min-width:0}
+  .lib-list .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lib-list .t small{color:var(--mute);font-size:12px}
+  .lib-list .used{font-size:12px;color:var(--accent);font-weight:700;flex:none}
+  .lib-list li.lib-sec{display:block;cursor:default;font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mute);background:var(--panel2);padding:6px 12px}
+  .lib-list li.lib-sec:hover{background:var(--panel2)}
+  .lib-list li.lib-empty{display:block;padding:26px 16px;text-align:center;color:var(--mute);cursor:default}
+  .lib-list li.lib-empty:hover{background:none}
+  .big{padding:12px 18px;font-size:16px}
+  .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#000;border:1px solid var(--line);
+    color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:2000;opacity:0;pointer-events:none;transition:opacity .2s}
+  .toast.show{opacity:.95}
+
+  @media (max-width:820px){
+    .ctl{min-width:70px;height:70px;font-size:12px}
+    .ctl .ic{font-size:20px}
+    .brand{display:none}
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">STAGE<b>PADS</b></div>
+  <button id="setlistBtn" class="setlist-btn" title="Switch / manage setlists"><span id="setlistName">Setlist</span><small>▾ setlists</small></button>
+  <span class="edit-hint">Drag pads to reorder · tap to edit</span>
+  <div class="spacer"></div>
+  <button id="addBtn">＋ Add songs</button>
+  <button id="editBtn" class="toggle">✎ Edit</button>
+  <button id="layoutBtn">⚙ Layout</button>
+  <button id="fsBtn" title="Full screen">⛶</button>
+</header>
+<div class="banner" id="banner"><span id="bannerTxt"></span><button id="bannerBtn">Reconnect folder</button></div>
+
+<main><div id="grid" class="grid"></div></main>
+
+<footer class="transport" id="transport">
+  <div class="now">
+    <div class="now-top"><span id="stateChip" class="chip">STOPPED</span><span id="nowName" class="now-name">—</span></div>
+    <div class="progress" id="progress" title="Click to jump to a position"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="times"><span class="elapsed" id="elapsed">0:00</span><span class="remaining" id="remaining">-0:00</span></div>
+    <div class="next-row">UP NEXT:<button id="cuePrev" title="Cue previous (←)">◀</button><b id="nextName">—</b><button id="cueNext" title="Cue next (→)">▶</button></div>
+  </div>
+  <div class="controls">
+    <button class="ctl stop" id="stopBtn" title="Stop (Esc or S)"><span class="ic">■</span>STOP</button>
+    <button class="ctl restart" id="restartBtn" title="Restart from the beginning (R)"><span class="ic">⟲</span>RESTART</button>
+    <button class="ctl play" id="playBtn" title="Play / Pause (Space)"><span class="ic" id="playIc">▶</span><span id="playLbl">PLAY</span></button>
+    <button class="ctl fade" id="fadeBtn" title="Fade out (F) – press again while fading to stop instantly"><span class="fade-fill" id="fadeFill"></span><span class="ic">◢</span><span id="fadeLbl">FADE OUT</span></button>
+    <div class="fade-box">
+      <div class="lbl">FADE TIME</div>
+      <div class="fade-row"><button id="fadeMinus">−</button><span class="val" id="fadeVal">5.0s</span><button id="fadePlus">+</button></div>
+      <input type="range" id="fadeRange" min="0.5" max="30" step="0.5">
+    </div>
+    <button class="ctl next" id="nextBtn" title="Play the cued song (Enter)"><span class="ic">⏭</span>PLAY NEXT</button>
+    <div class="master">
+      <div class="lbl"><span>MASTER</span><span id="masterVal">100%</span></div>
+      <input type="range" id="masterRange" min="0" max="1" step="0.01">
+    </div>
+  </div>
+</footer>
+
+<input type="file" id="fileIn" accept="audio/*,.mp3,.wav,.m4a,.aac,.aif,.aiff,.flac,.ogg" multiple hidden>
+<input type="file" id="dirIn" webkitdirectory multiple hidden>
+<input type="file" id="slFileIn" accept=".json,application/json" hidden>
+
+<!-- Song library (music folder on this computer) -->
+<dialog id="libDlg">
+  <form method="dialog">
+    <h2 id="libTitle">Songs on this computer</h2>
+    <div class="lib-head" id="libHead">
+      <div class="fold" id="libFolder"></div>
+      <button type="button" id="libRescan">↻ Rescan</button>
+      <button type="button" id="libChange">Choose folder…</button>
+    </div>
+    <div class="lib-target" id="libTarget"></div>
+    <input id="libSearch" placeholder="Search songs…" autocomplete="off" style="width:100%">
+    <ul class="lib-list" id="libList"></ul>
+    <p class="note" id="libNote">Songs play straight from this folder – nothing is copied. Click songs in running order to fill the pads one after another.</p>
+    <div class="dlg-actions">
+      <button type="button" id="libCopy">Import a file into the app instead…</button>
+      <span class="spacer"></span>
+      <button value="ok" class="primary">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Pad editor -->
+<dialog id="padDlg">
+  <form method="dialog">
+    <h2>Pad <span id="padDlgNum"></span></h2>
+    <label class="field"><span>Song name</span><input id="padName" autocomplete="off"></label>
+    <div class="field"><span>Audio file</span>
+      <div class="row"><span class="filename" id="padFile"></span><button type="button" id="padReplace">Replace audio…</button></div>
+    </div>
+    <div class="field"><span>Colour</span><div class="swatches" id="swatches"></div></div>
+    <div class="field"><span>Track volume <b id="padVolVal"></b></span><input type="range" id="padVol" min="0" max="1.5" step="0.01"></div>
+    <label class="check"><input type="checkbox" id="padLoop"> Loop this track (for vamps / intros)</label>
+    <div class="dlg-actions">
+      <button type="button" id="padClear" class="danger">Remove from pad</button>
+      <span class="spacer"></span>
+      <button value="ok" class="primary">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Layout & settings -->
+<dialog id="layoutDlg">
+  <form method="dialog">
+    <h2>Layout &amp; settings</h2>
+    <h3>Grid for this setlist</h3>
+    <div class="stepper"><span>Columns</span><button type="button" data-step="cols,-1">−</button><b id="colsVal"></b><button type="button" data-step="cols,1">+</button></div>
+    <div class="stepper"><span>Rows</span><button type="button" data-step="rows,-1">−</button><b id="rowsVal"></b><button type="button" data-step="rows,1">+</button></div>
+    <h3>Playback</h3>
+    <label class="field"><span>When I trigger a new song while one is playing</span>
+      <select id="transSel">
+        <option value="cut">Cut – stop the old song instantly</option>
+        <option value="crossfade">Crossfade – fade the old song out using the fade time</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="autoPlayChk"> Auto-play the next song when a song ends</label>
+    <h3>Keyboard &amp; foot-pedal shortcuts</h3>
+    <div class="keys">
+      <kbd>Space</kbd><span>Play / pause</span>
+      <kbd>Esc</kbd> <span>Stop (also <kbd>S</kbd>)</span>
+      <kbd>R</kbd><span>Restart current song from the top</span>
+      <kbd>F</kbd><span>Fade out (press again to stop instantly)</span>
+      <kbd>Enter</kbd><span>Play the cued (NEXT) song</span>
+      <kbd>→</kbd> <kbd>↓</kbd> <kbd>PgDn</kbd><span>Cue next song</span>
+      <kbd>←</kbd> <kbd>↑</kbd> <kbd>PgUp</kbd><span>Cue previous song</span>
+      <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd><span>Trigger pads 1–10</span>
+      <kbd>E</kbd><span>Toggle edit mode</span>
+    </div>
+    <p class="note">Most Bluetooth page-turner pedals send PgUp/PgDn or arrow keys, so they'll cue songs out of the box.</p>
+    <div class="dlg-actions"><span class="spacer"></span><button value="ok" class="primary">Done</button></div>
+  </form>
+</dialog>
+
+<!-- Setlists -->
+<dialog id="slDlg">
+  <form method="dialog">
+    <h2>Setlists</h2>
+    <ul class="sl-list" id="slList"></ul>
+    <h3>New setlist</h3>
+    <div class="row"><input id="slNewName" placeholder="e.g. Friday – Blues Bar" autocomplete="off"><button type="button" id="slCreate" class="primary">Create</button></div>
+    <h3>Setlist files</h3>
+    <div class="row"><button type="button" id="slOpenFile">📂 Open setlist file…</button><button type="button" id="slSaveCur">💾 Save current setlist to file…</button></div>
+    <p class="note">Setlist files (<code>.stagepads.json</code>) store the song order, names, colours, volumes and fade/loop settings, and point to your songs. Re-open them any time – on another computer with the same music folder, or on your iPad (it will ask you to pick any songs it doesn't have yet and matches them by file name). On iPad, “Save” opens the share sheet: choose “Save to Files” or AirDrop.</p>
+    <div class="dlg-actions"><span class="spacer"></span><button value="ok">Close</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= utilities ================= */
+const $ = s => document.querySelector(s);
+const PAD_COLORS = ['#475066','#b8323a','#c4581c','#b98c12','#23935a','#138a7c','#2b67b5','#6f3fc0','#b3266b'];
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => { if (!isFinite(s) || s < 0) s = 0; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+let toastTimer;
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ================= storage (IndexedDB) ================= */
+const DB = (() => {
+  let db;
+  const open = () => new Promise((res, rej) => {
+    const r = indexedDB.open('stagepads', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('songs')) d.createObjectStore('songs', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('setlists')) d.createObjectStore('setlists', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'key' });
+    };
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+  const tx = (store, mode, fn) => new Promise((res, rej) => {
+    const t = db.transaction(store, mode); const req = fn(t.objectStore(store));
+    t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+  return {
+    open,
+    get: (st, id) => tx(st, 'readonly', s => s.get(id)),
+    all: st => tx(st, 'readonly', s => s.getAll()),
+    keys: st => tx(st, 'readonly', s => s.getAllKeys()),
+    put: (st, v) => tx(st, 'readwrite', s => s.put(v)),
+    del: (st, id) => tx(st, 'readwrite', s => s.delete(id)),
+  };
+})();
+
+const settingsDefaults = { fadeTime: 5, master: 1, transition: 'cut', autoPlay: false, lastSetlist: null };
+const settings = Object.assign({}, settingsDefaults, JSON.parse(localStorage.getItem('stagepads.settings') || '{}'));
+const saveSettings = () => localStorage.setItem('stagepads.settings', JSON.stringify(settings));
+
+/* ================= app state ================= */
+let setlists = [];     // all setlists
+let sl = null;         // current setlist {id,name,rows,cols,pads[]}
+let editMode = false;
+let cuePad = null;     // pad object cued as NEXT
+let lastPad = null;    // last pad that played (for Restart after Stop)
+let now = null;        // {pad, player, paused, level}
+let fade = null;       // {player, t0, dur, from}
+const players = new Map(); // songKey -> {audio,url,src,vol,fadeG,token}
+// A pad's audio is either a file in the linked music folder (pad.path) or a copy stored in the app (pad.songId)
+const songKey = pad => pad.path ? 'p:' + pad.path : 's:' + pad.songId;
+const tails = new Set();   // players finishing a crossfade
+
+const newSetlist = (name, rows = 3, cols = 4) => ({ id: uid(), name, rows, cols, pads: Array(rows * cols).fill(null), created: Date.now() });
+const saveSetlist = () => DB.put('setlists', sl);
+const idxOf = pad => pad ? sl.pads.indexOf(pad) : -1;
+
+/* ================= audio engine ================= */
+let ctx = null, master = null;
+function ensureCtx() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    master = ctx.createGain(); master.gain.value = settings.master; master.connect(ctx.destination);
+    for (const p of players.values()) wire(p);
+  }
+  if (ctx.state !== 'running') ctx.resume();
+}
+function wire(p) {
+  if (p.vol || !ctx) return;
+  p.src = ctx.createMediaElementSource(p.audio);
+  p.vol = ctx.createGain(); p.fadeG = ctx.createGain();
+  p.src.connect(p.vol).connect(p.fadeG).connect(master);
+}
+async function ensurePlayer(pad) {
+  const key = songKey(pad);
+  if (players.has(key)) return players.get(key);
+  let blob = null;
+  try {
+    if (pad.path) blob = await getFolderFile(pad.path);
+    else { const rec = await DB.get('songs', pad.songId); blob = rec && rec.blob; }
+  } catch (e) { console.warn('Could not read', key, e); }
+  if (!blob) return null;
+  if (players.has(key)) return players.get(key);
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(); audio.preload = 'auto'; audio.src = url;
+  const p = { key, audio, url, token: 0 };
+  audio.addEventListener('ended', () => onEnded(p));
+  players.set(key, p); wire(p);
+  return p;
+}
+function disposePlayer(p) {
+  p.token++; p.audio.pause(); p.audio.removeAttribute('src'); p.audio.load();
+  try { p.vol && p.vol.disconnect(); p.fadeG && p.fadeG.disconnect(); } catch {}
+  URL.revokeObjectURL(p.url); players.delete(p.key);
+}
+async function syncPlayers() {
+  const needed = new Map(sl.pads.filter(Boolean).map(p => [songKey(p), p]));
+  for (const [key, p] of players) if (!needed.has(key) && (!now || now.player !== p) && !tails.has(p)) disposePlayer(p);
+  await Promise.all([...needed.values()].filter(p => !isMissing(p)).map(ensurePlayer));
+}
+function setParam(param, value) { const t = ctx.currentTime; param.cancelScheduledValues(0); param.setValueAtTime(value, t); }
+function rampParam(param, to, dur) { const t = ctx.currentTime, v = param.value; param.cancelScheduledValues(0); param.setValueAtTime(v, t); param.linearRampToValueAtTime(to, t + dur); }
+
+function startPlayer(p, pad) {
+  p.token++; tails.delete(p);
+  setParam(p.vol.gain, pad.volume ?? 1);
+  setParam(p.fadeG.gain, 1);
+  p.audio.loop = !!pad.loop;
+  try { p.audio.currentTime = 0; } catch {}
+  const pr = p.audio.play();
+  if (pr) pr.catch(err => {
+    if (err.name === 'NotAllowedError') { // browser wants a "real" tap first – play on the next one
+      toast('Tap anywhere to allow audio'); window.addEventListener('pointerup', () => p.audio.play(), { once: true });
+    } else if (err.name !== 'AbortError') toast('Playback failed: ' + err.message, 4000);
+  });
+}
+function haltPlayer(p, ramp = 0.06) {           // quick de-clicked stop, rewinds to start
+  const tok = ++p.token;
+  rampParam(p.vol.gain, 0, ramp);
+  setTimeout(() => { if (p.token === tok) { p.audio.pause(); try { p.audio.currentTime = 0; } catch {} tails.delete(p); } }, ramp * 1000 + 40);
+}
+function pausePlayer(p) {
+  const tok = ++p.token;
+  rampParam(p.vol.gain, 0, 0.05);
+  setTimeout(() => { if (p.token === tok) p.audio.pause(); }, 90);
+}
+const fadeShape = (from, x) => from * Math.pow(1 - Math.min(1, Math.max(0, x)), 2); // musical (roughly dB-linear) fade
+function fadePlayer(p, dur, from) {             // fade out then stop
+  const tok = ++p.token, n = 256, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) curve[i] = fadeShape(from, i / (n - 1));
+  const g = p.fadeG.gain; g.cancelScheduledValues(0);
+  g.setValueCurveAtTime(curve, ctx.currentTime + 0.005, dur);
+  setTimeout(() => {
+    if (p.token !== tok) return;
+    p.audio.pause(); try { p.audio.currentTime = 0; } catch {} tails.delete(p);
+    if (now && now.player === p) finishNow();
+  }, dur * 1000 + 60);
+}
+function currentLevel() {
+  if (fade) return fadeShape(fade.from, (performance.now() - fade.t0) / (fade.dur * 1000));
+  return now ? now.level : 1;
+}
+function holdFade() {                           // freeze a running fade where it is
+  if (!fade || !now) return;
+  const lvl = currentLevel(); now.level = lvl; now.player.token++;
+  setParam(now.player.fadeG.gain, lvl); fade = null;
+}
+
+/* ================= transport actions ================= */
+async function playPad(idx) {
+  const pad = sl.pads[idx]; if (!pad) return;
+  ensureCtx();
+  if (now && now.pad === pad) { if (now.paused) togglePause(); return; } // ignore accidental re-trigger
+  if (isMissing(pad)) { toast(`“${pad.name}” wasn't found in your music folder${folderState === 'connected' ? '' : ' – reconnect the folder first'}`, 3500); return; }
+  const p = players.get(songKey(pad)) || await ensurePlayer(pad);
+  if (!p) { toast('Audio for this pad is missing – load it again'); return; }
+  wire(p);
+  if (now && now.player !== p) {
+    if (settings.transition === 'crossfade' && !now.paused) { tails.add(now.player); fadePlayer(now.player, settings.fadeTime, currentLevel()); }
+    else haltPlayer(now.player);
+  }
+  fade = null;
+  startPlayer(p, pad);
+  now = { pad, player: p, paused: false, level: 1 };
+  lastPad = pad;
+  cuePad = nextLoaded(idx, 1);
+  renderTransport();
+}
+function stop() {
+  if (!now) return;
+  haltPlayer(now.player, fade ? 0.03 : 0.08);
+  finishNow();
+}
+function finishNow() {
+  if (now) lastPad = now.pad;
+  now = null; fade = null; renderTransport();
+}
+function togglePause() {
+  if (!now) { goPlay(); return; }
+  ensureCtx();
+  if (now.paused) {
+    now.player.token++; now.player.audio.play();
+    rampParam(now.player.vol.gain, now.pad.volume ?? 1, 0.05);
+    now.paused = false;
+  } else {
+    holdFade(); pausePlayer(now.player); now.paused = true;
+  }
+  renderTransport();
+}
+function goPlay() {
+  if (now) { togglePause(); return; }
+  if (cuePad && idxOf(cuePad) >= 0) playPad(idxOf(cuePad));
+  else if (lastPad && idxOf(lastPad) >= 0) playPad(idxOf(lastPad));
+  else { const i = sl.pads.findIndex(Boolean); if (i >= 0) playPad(i); }
+}
+function restart() {
+  ensureCtx();
+  if (now) {
+    fade = null; startPlayer(now.player, now.pad); now.paused = false; now.level = 1; renderTransport();
+  } else if (lastPad && idxOf(lastPad) >= 0) playPad(idxOf(lastPad));
+}
+function doFade() {
+  if (!now) return;
+  if (fade) { stop(); return; }            // second press while fading = stop now
+  if (now.paused) { stop(); return; }
+  ensureCtx();
+  const dur = settings.fadeTime;
+  fade = { player: now.player, t0: performance.now(), dur, from: now.level };
+  fadePlayer(now.player, dur, now.level);
+  renderTransport();
+}
+function onEnded(p) {
+  if (!now || now.player !== p) return;
+  finishNow();
+  if (settings.autoPlay && cuePad && idxOf(cuePad) >= 0) playPad(idxOf(cuePad));
+}
+function goCue() { if (cuePad && idxOf(cuePad) >= 0) playPad(idxOf(cuePad)); }
+function nextLoaded(from, dir) {
+  for (let i = from + dir; i >= 0 && i < sl.pads.length; i += dir) if (sl.pads[i]) return sl.pads[i];
+  return null;
+}
+function cueStep(dir) {
+  let from = idxOf(cuePad);
+  if (from < 0) from = now ? idxOf(now.pad) : (dir > 0 ? -1 : sl.pads.length);
+  const p = nextLoaded(from, dir);
+  if (p) cuePad = p;
+  renderTransport();
+}
+
+/* ================= rendering ================= */
+const grid = $('#grid');
+function renderGrid() {
+  grid.style.gridTemplateColumns = `repeat(${sl.cols}, minmax(0,1fr))`;
+  grid.style.gridTemplateRows = `repeat(${sl.rows}, minmax(0,1fr))`;
+  grid.innerHTML = sl.pads.map((pad, i) => pad
+    ? `<div class="pad${isMissing(pad) ? ' missing' : ''}" data-idx="${i}" style="--c:${pad.color}"><div class="pad-num">${i + 1}</div>
+         <div class="pad-name">${esc(pad.name)}</div>
+         <div class="pad-meta">${isMissing(pad) ? (folderState === 'connected' ? '⚠ FILE NOT FOUND' : canUseFolder ? '🔌 FOLDER NOT CONNECTED' : '⚠ NOT ON THIS DEVICE YET') : `${pad.loop ? '⟳ LOOP · ' : ''}${fmt(pad.duration)}${pad.volume !== 1 ? ' · ' + Math.round(pad.volume * 100) + '%' : ''}`}</div>
+         <div class="pad-prog"></div></div>`
+    : `<div class="pad empty" data-idx="${i}"><div class="pad-num">${i + 1}</div><div class="plus">＋</div><div class="lbl">Load song</div></div>`
+  ).join('');
+  $('#setlistName').textContent = sl.name;
+  renderBanner();
+  renderTransport();
+}
+function renderTransport() {
+  if (cuePad && idxOf(cuePad) < 0) cuePad = null;
+  const nowIdx = now ? idxOf(now.pad) : -1, cueIdx = idxOf(cuePad);
+  for (const el of grid.children) {
+    const i = +el.dataset.idx;
+    el.classList.toggle('playing', i === nowIdx);
+    el.classList.toggle('paused', i === nowIdx && now.paused);
+    el.classList.toggle('fading', i === nowIdx && !!fade);
+    el.classList.toggle('cue', i === cueIdx);
+    if (i !== nowIdx) { const pg = el.querySelector('.pad-prog'); if (pg) pg.style.width = 0; }
+  }
+  const chip = $('#stateChip');
+  const st = now ? (fade ? 'fading' : now.paused ? 'paused' : 'playing') : 'stopped';
+  chip.className = 'chip ' + st; chip.textContent = st.toUpperCase();
+  $('#nowName').textContent = now ? now.pad.name : (lastPad ? lastPad.name : (sl.pads.some(Boolean) ? 'Ready' : 'Tap a pad or “Add songs” to load tracks'));
+  $('#playIc').textContent = now && !now.paused ? '❚❚' : '▶';
+  $('#playLbl').textContent = now ? (now.paused ? 'RESUME' : 'PAUSE') : 'PLAY';
+  $('#nextName').textContent = cuePad ? `${cueIdx + 1}. ${cuePad.name}` : '— end of set —';
+  $('#fadeBtn').classList.toggle('active', !!fade);
+  $('#fadeLbl').textContent = fade ? 'FADING…' : 'FADE OUT';
+  $('#nextBtn').disabled = !cuePad;
+  $('#fadeVal').textContent = settings.fadeTime.toFixed(1) + 's';
+  $('#fadeRange').value = settings.fadeTime;
+  $('#masterRange').value = settings.master;
+  $('#masterVal').textContent = Math.round(settings.master * 100) + '%';
+  if (!now) { $('#progressFill').style.width = 0; $('#elapsed').textContent = '0:00'; $('#remaining').textContent = '-' + fmt(lastPad ? lastPad.duration : 0); $('#fadeFill').style.width = 0; $('#transport').classList.remove('ending'); }
+}
+function tick() {
+  if (now) {
+    const a = now.player.audio, d = a.duration || now.pad.duration || 0, t = a.currentTime, frac = d ? t / d : 0;
+    $('#elapsed').textContent = fmt(t);
+    $('#remaining').textContent = '-' + fmt(d - t);
+    $('#progressFill').style.width = (frac * 100) + '%';
+    const el = grid.querySelector(`.pad[data-idx="${idxOf(now.pad)}"] .pad-prog`); if (el) el.style.width = (frac * 100) + '%';
+    $('#transport').classList.toggle('ending', !now.pad.loop && !now.paused && d > 0 && d - t < 15);
+    $('#fadeFill').style.width = fade ? Math.min(100, (performance.now() - fade.t0) / (fade.dur * 10)) + '%' : '0';
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ================= loading songs ================= */
+const fileIn = $('#fileIn');
+let fileTarget = null; // {start, replace}
+function pickFiles(start = 0, replace = false) { fileTarget = { start, replace }; fileIn.value = ''; fileIn.click(); }
+fileIn.addEventListener('change', () => {
+  const files = [...fileIn.files]; if (!files.length || !fileTarget) return;
+  if (fileTarget.relink) relinkFiles(files); else placeFiles(files, fileTarget.start, fileTarget.replace);
+});
+
+function probeDuration(blob) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(blob), a = new Audio(); let done = false;
+    const fin = () => { if (done) return; done = true; URL.revokeObjectURL(url); res(isFinite(a.duration) ? a.duration : 0); };
+    a.preload = 'metadata'; a.onloadedmetadata = fin; a.onerror = fin; setTimeout(fin, 8000); a.src = url;
+  });
+}
+async function importFile(file, i) {
+  const blob = new Blob([file], { type: file.type || 'audio/mpeg' });
+  const id = uid();
+  await DB.put('songs', { id, name: file.name, type: blob.type, size: file.size, blob, added: Date.now() });
+  const duration = await probeDuration(blob);
+  return { songId: id, file: file.name, name: file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' '),
+           color: PAD_COLORS[(i % (PAD_COLORS.length - 1)) + 1], volume: 1, loop: false, duration };
+}
+async function placeFiles(files, start = 0, replaceStart = false) {
+  files = files.filter(f => f.type.startsWith('audio') || /\.(mp3|wav|m4a|aac|aiff?|flac|ogg)$/i.test(f.name));
+  if (!files.length) { toast('No audio files selected'); return; }
+  toast(`Loading ${files.length} song${files.length > 1 ? 's' : ''}…`, 60000);
+  let i = start;
+  try {
+    for (const [n, f] of files.entries()) {
+      if (!(n === 0 && replaceStart)) while (i < sl.pads.length && sl.pads[i]) i++;
+      if (i >= sl.pads.length) { sl.rows++; sl.pads.push(...Array(sl.cols).fill(null)); }
+      const old = sl.pads[i], pad = await importFile(f, i);
+      if (old) { pad.color = old.color; pad.volume = old.volume; pad.loop = old.loop; if (cuePad === old) cuePad = pad; if (lastPad === old) lastPad = pad; }
+      sl.pads[i] = pad; i++;
+    }
+    if (!cuePad && !now) cuePad = sl.pads.find(Boolean);
+    await saveSetlist(); await syncPlayers(); gcSongs();
+    renderGrid();
+    toast(`Loaded ${files.length} song${files.length > 1 ? 's' : ''}`);
+  } catch (e) { console.error(e); toast('Could not store the file: ' + e.message, 5000); renderGrid(); }
+}
+async function gcSongs() {   // delete audio no setlist references any more
+  const used = new Set(); setlists.forEach(s => s.pads.forEach(p => p && p.songId && used.add(p.songId)));
+  for (const id of await DB.keys('songs')) if (!used.has(id)) await DB.del('songs', id);
+}
+
+/* ================= grid interaction (play / edit / drag-reorder) ================= */
+let drag = null, ghost = null;
+grid.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.pad'); if (!el || e.button > 0) return;
+  const idx = +el.dataset.idx, pad = sl.pads[idx];
+  if (!editMode) { if (pad) { e.preventDefault(); playPad(idx); } return; } // trigger on press for lowest latency
+  if (!pad) return;
+  drag = { idx, el, x: e.clientX, y: e.clientY, started: false };
+  try { el.setPointerCapture(e.pointerId); } catch {}
+});
+grid.addEventListener('click', e => {
+  const el = e.target.closest('.pad'); if (!el) return;
+  const idx = +el.dataset.idx;
+  if (!sl.pads[idx]) openLibrary(idx, false);  // empty pad: choose a song
+});
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.started && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+    drag.started = true;
+    const r = drag.el.getBoundingClientRect();
+    ghost = drag.el.cloneNode(true); ghost.classList.add('ghost');
+    Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+    drag.ox = e.clientX - r.left; drag.oy = e.clientY - r.top;
+    document.body.appendChild(ghost); drag.el.classList.add('dragging');
+  }
+  if (drag.started) {
+    ghost.style.left = (e.clientX - drag.ox) + 'px'; ghost.style.top = (e.clientY - drag.oy) + 'px';
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pad');
+    grid.querySelectorAll('.drop-target').forEach(x => x !== t && x.classList.remove('drop-target'));
+    if (t && t !== drag.el) t.classList.add('drop-target');
+  }
+});
+window.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.started) {
+    ghost.remove(); ghost = null;
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pad');
+    if (t && t.parentElement === grid) {
+      const to = +t.dataset.idx;
+      if (to !== d.idx) { [sl.pads[d.idx], sl.pads[to]] = [sl.pads[to], sl.pads[d.idx]]; saveSetlist(); }
+    }
+    renderGrid();
+  } else openPadEditor(d.idx);
+});
+window.addEventListener('pointercancel', () => { if (drag) { drag = null; ghost?.remove(); ghost = null; renderGrid(); } });
+
+/* ================= pad editor ================= */
+let editIdx = -1;
+const padDlg = $('#padDlg');
+$('#swatches').innerHTML = PAD_COLORS.map(c => `<button type="button" class="swatch" data-c="${c}" style="background:${c}"></button>`).join('');
+function openPadEditor(idx) {
+  const pad = sl.pads[idx]; if (!pad) return;
+  editIdx = idx;
+  $('#padDlgNum').textContent = idx + 1;
+  $('#padName').value = pad.name;
+  $('#padFile').textContent = pad.path ? `📁 ${folderName || 'Music folder'}/${pad.path}${isMissing(pad) ? '  (not found)' : ''}` : `Stored in app: ${pad.file || ''}`;
+  $('#padVol').value = pad.volume;
+  $('#padVolVal').textContent = Math.round(pad.volume * 100) + '%';
+  $('#padLoop').checked = !!pad.loop;
+  document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('sel', s.dataset.c === pad.color));
+  padDlg.showModal();
+}
+const editing = () => sl.pads[editIdx];
+$('#padName').addEventListener('input', e => { editing().name = e.target.value || 'Untitled'; });
+$('#padVol').addEventListener('input', e => {
+  const v = +e.target.value; editing().volume = v; $('#padVolVal').textContent = Math.round(v * 100) + '%';
+  if (now && now.pad === editing() && !now.paused && ctx) now.player.vol.gain.setTargetAtTime(v, ctx.currentTime, 0.03);
+});
+$('#padLoop').addEventListener('change', e => { editing().loop = e.target.checked; if (now && now.pad === editing()) now.player.audio.loop = e.target.checked; });
+$('#swatches').addEventListener('click', e => {
+  const s = e.target.closest('.swatch'); if (!s) return;
+  editing().color = s.dataset.c; document.querySelectorAll('.swatch').forEach(x => x.classList.toggle('sel', x === s));
+});
+$('#padReplace').addEventListener('click', () => { const i = editIdx; padDlg.close(); openLibrary(i, true); });
+$('#padClear').addEventListener('click', async () => {
+  const pad = editing(); if (!confirm(`Remove “${pad.name}” from this pad?`)) return;
+  sl.pads[editIdx] = null; padDlg.close();
+  await saveSetlist(); renderGrid(); gcSongs(); syncPlayers();
+});
+padDlg.addEventListener('close', () => { if (sl.pads[editIdx]) { saveSetlist(); renderGrid(); } });
+
+/* ================= layout dialog ================= */
+const layoutDlg = $('#layoutDlg');
+function renderLayoutDlg() { $('#colsVal').textContent = sl.cols; $('#rowsVal').textContent = sl.rows; $('#transSel').value = settings.transition; $('#autoPlayChk').checked = settings.autoPlay; }
+$('#layoutBtn').addEventListener('click', () => { renderLayoutDlg(); layoutDlg.showModal(); });
+layoutDlg.addEventListener('click', e => {
+  const b = e.target.closest('[data-step]'); if (!b) return;
+  const [k, d] = b.dataset.step.split(','); const rows = sl.rows + (k === 'rows' ? +d : 0), cols = sl.cols + (k === 'cols' ? +d : 0);
+  if (rows < 1 || cols < 1 || rows > 12 || cols > 10) return;
+  resizeGrid(rows, cols); renderLayoutDlg();
+});
+function resizeGrid(rows, cols) {
+  const size = rows * cols;
+  let pads = sl.pads.slice();
+  if (size < pads.length) {               // shrinking: move songs from removed pads into empty slots
+    const overflow = pads.slice(size).filter(Boolean);
+    pads = pads.slice(0, size);
+    for (let i = 0; i < pads.length && overflow.length; i++) if (!pads[i]) pads[i] = overflow.shift();
+    if (overflow.length && !confirm(`${overflow.length} song(s) won't fit in a ${cols}×${rows} grid and will be removed from this setlist. Continue?`)) return;
+  } else while (pads.length < size) pads.push(null);
+  sl.rows = rows; sl.cols = cols; sl.pads = pads;
+  saveSetlist(); renderGrid(); gcSongs(); syncPlayers();
+}
+$('#transSel').addEventListener('change', e => { settings.transition = e.target.value; saveSettings(); });
+$('#autoPlayChk').addEventListener('change', e => { settings.autoPlay = e.target.checked; saveSettings(); });
+
+/* ================= setlists ================= */
+const slDlg = $('#slDlg');
+function renderSetlists() {
+  setlists.sort((a, b) => a.created - b.created);
+  $('#slList').innerHTML = setlists.map(s => {
+    const n = s.pads.filter(Boolean).length;
+    return `<li class="sl-item ${s === sl ? 'current' : ''}" data-id="${s.id}">
+      <div class="nm">${esc(s.name)}<small>${n} song${n === 1 ? '' : 's'} · ${s.cols}×${s.rows} grid${s === sl ? ' · open now' : ''}</small></div>
+      ${s === sl ? '' : '<button type="button" data-a="open" class="primary">Open</button>'}
+      <button type="button" data-a="rename">Rename</button>
+      <button type="button" data-a="dup">Duplicate</button>
+      <button type="button" data-a="save">💾 Save</button>
+      <button type="button" data-a="del" class="danger">Delete</button></li>`;
+  }).join('');
+}
+$('#setlistBtn').addEventListener('click', () => { renderSetlists(); slDlg.showModal(); });
+$('#slList').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const s = setlists.find(x => x.id === b.closest('.sl-item').dataset.id);
+  switch (b.dataset.a) {
+    case 'open': await openSetlist(s.id); slDlg.close(); break;
+    case 'rename': { const n = prompt('Rename setlist', s.name); if (n && n.trim()) { s.name = n.trim(); await DB.put('setlists', s); if (s === sl) $('#setlistName').textContent = s.name; } break; }
+    case 'save': saveSetlistToFile(s); return;
+    case 'dup': { const c = structuredClone(s); c.id = uid(); c.name = s.name + ' (copy)'; c.created = Date.now(); await DB.put('setlists', c); setlists.push(c); break; }
+    case 'del': {
+      if (!confirm(`Delete setlist “${s.name}”? Songs only used in this setlist will be removed from the app.`)) return;
+      await DB.del('setlists', s.id); setlists = setlists.filter(x => x !== s);
+      if (!setlists.length) { const f = newSetlist('My Setlist'); await DB.put('setlists', f); setlists.push(f); }
+      if (s === sl) await openSetlist(setlists[0].id);
+      gcSongs(); break;
+    }
+  }
+  renderSetlists();
+});
+$('#slCreate').addEventListener('click', async () => {
+  const name = $('#slNewName').value.trim() || `Setlist ${setlists.length + 1}`;
+  const s = newSetlist(name, sl ? sl.rows : 3, sl ? sl.cols : 4);
+  await DB.put('setlists', s); setlists.push(s); $('#slNewName').value = '';
+  await openSetlist(s.id); slDlg.close();
+});
+async function openSetlist(id) {
+  sl = setlists.find(s => s.id === id) || setlists[0];
+  settings.lastSetlist = sl.id; saveSettings();
+  cuePad = sl.pads.find(Boolean) || null; lastPad = null;
+  renderGrid();
+  await syncPlayers();
+}
+
+/* ================= top bar & transport wiring ================= */
+$('#addBtn').addEventListener('click', () => openLibrary(null, false));
+$('#editBtn').addEventListener('click', toggleEdit);
+function toggleEdit() { editMode = !editMode; document.body.classList.toggle('edit', editMode); $('#editBtn').classList.toggle('on', editMode); $('#editBtn').textContent = editMode ? '✓ Done editing' : '✎ Edit'; }
+$('#fsBtn').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); });
+$('#stopBtn').addEventListener('click', stop);
+$('#restartBtn').addEventListener('click', restart);
+$('#playBtn').addEventListener('click', togglePause);
+$('#fadeBtn').addEventListener('click', doFade);
+$('#nextBtn').addEventListener('click', goCue);
+$('#cueNext').addEventListener('click', () => cueStep(1));
+$('#cuePrev').addEventListener('click', () => cueStep(-1));
+const setFade = v => { settings.fadeTime = Math.min(30, Math.max(0.5, Math.round(v * 2) / 2)); saveSettings(); renderTransport(); };
+$('#fadeMinus').addEventListener('click', () => setFade(settings.fadeTime - 0.5));
+$('#fadePlus').addEventListener('click', () => setFade(settings.fadeTime + 0.5));
+$('#fadeRange').addEventListener('input', e => setFade(+e.target.value));
+$('#masterRange').addEventListener('input', e => {
+  settings.master = +e.target.value; saveSettings(); $('#masterVal').textContent = Math.round(settings.master * 100) + '%';
+  if (master) master.gain.setTargetAtTime(settings.master, ctx.currentTime, 0.02);
+});
+$('#progress').addEventListener('click', e => {
+  if (!now) return; const r = e.currentTarget.getBoundingClientRect(), a = now.player.audio;
+  if (a.duration) a.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * a.duration;
+});
+
+document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]') || e.target.matches('input:not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); togglePause(); }
+  else if (k === 'Escape' || k === 's' || k === 'S') stop();
+  else if (k === 'f' || k === 'F') doFade();
+  else if (k === 'r' || k === 'R') restart();
+  else if (k === 'Enter') { e.preventDefault(); goCue(); }
+  else if (['ArrowRight', 'ArrowDown', 'PageDown'].includes(k)) { e.preventDefault(); cueStep(1); }
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(k)) { e.preventDefault(); cueStep(-1); }
+  else if (k === 'e' || k === 'E') toggleEdit();
+  else if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : +k - 1; if (sl.pads[i]) playPad(i); }
+  else return;
+  document.activeElement?.blur?.();
+});
+
+/* keep audio unlocked + screen awake */
+let wakeLock = null;
+async function requestWake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch {} }
+/* iPad/iPhone Safari only lets an <audio> element start from a tap until it has been played once inside a tap.
+   So on every tap we silently "prime" any player that hasn't been unlocked yet – then pads fire instantly. */
+function unlockPlayers() {
+  for (const p of players.values()) {
+    if (p.unlocked || (now && now.player === p) || tails.has(p)) continue;
+    const a = p.audio; a.muted = true;
+    const pr = a.play();
+    if (!pr) { a.muted = false; continue; }
+    pr.then(() => {
+      if (!(now && now.player === p) && !tails.has(p)) { a.pause(); try { a.currentTime = 0; } catch {} }
+      a.muted = false; p.unlocked = true;
+    }).catch(() => { a.muted = false; });
+  }
+}
+const unlock = () => { ensureCtx(); requestWake(); if (isIOS) unlockPlayers(); };
+['pointerup', 'touchend', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { passive: true }));
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // play even with the iPhone silent switch on
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
+window.addEventListener('beforeunload', e => { if (now && !now.paused) { e.preventDefault(); e.returnValue = ''; } });
+
+/* drag files from Finder straight onto the grid
+   (Chrome/Edge: files inside the linked music folder are linked, anything else is copied into the app) */
+grid.addEventListener('dragover', e => { e.preventDefault(); });
+grid.addEventListener('drop', async e => {
+  e.preventDefault();
+  const files = [...(e.dataTransfer?.files || [])]; if (!files.length) return;
+  const el = e.target.closest('.pad'); const idx = el ? +el.dataset.idx : 0;
+  const items = [...e.dataTransfer.items].filter(i => i.kind === 'file');
+  const handleP = (folderHandle && folderState === 'connected' && items.length === files.length && items[0].getAsFileSystemHandle)
+    ? items.map(i => i.getAsFileSystemHandle().catch(() => null)) : null;   // must be requested synchronously
+  if (!handleP) { placeFiles(files, idx, !!el); return; }
+  const linked = [], copy = [];
+  for (const [n, h] of (await Promise.all(handleP)).entries()) {
+    const rel = h && h.kind === 'file' ? await folderHandle.resolve(h).catch(() => null) : null;
+    const path = rel && rel.join('/');
+    if (path && folderIndex.has(path)) linked.push(path); else copy.push(files[n]);
+  }
+  let next = idx;
+  if (linked.length) next = (await addPaths(linked, idx, !!el)) + 1;
+  if (copy.length) placeFiles(copy, linked.length ? next : idx, !linked.length && !!el);
+});
+
+/* ================= music folder on this computer ================= */
+const AUDIO_RE = /\.(mp3|wav|m4a|aac|aiff?|flac|ogg|opus|caf)$/i;
+const canPickDir = 'showDirectoryPicker' in window;           // Chrome / Edge: folder is remembered
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canUseFolder = canPickDir || (!isIOS && 'webkitdirectory' in document.createElement('input')); // not possible on iPad
+const isStandalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+let folderHandle = null;
+let folderName = localStorage.getItem('stagepads.folderName') || '';
+let folderState = 'none';                                      // none | connected | needs-permission | needs-reselect
+const folderIndex = new Map();                                 // relative path -> {handle} or {file}
+const isMissing = pad => !!pad.path && !folderIndex.has(pad.path);
+async function getFolderFile(path) { const e = folderIndex.get(path); if (!e) return null; return e.file || await e.handle.getFile(); }
+
+async function chooseFolder() {
+  if (canPickDir) {
+    let h;
+    try { h = await showDirectoryPicker({ id: 'stagepads-music', mode: 'read' }); }
+    catch (e) { if (e.name !== 'AbortError') toast('Could not open folder: ' + e.message, 5000); return; }
+    folderHandle = h; await DB.put('meta', { key: 'folder', handle: h }); await scanFolder();
+  } else { $('#dirIn').value = ''; $('#dirIn').click(); }   // Safari / Firefox: pick the folder each session
+}
+$('#dirIn').addEventListener('change', () => {
+  const files = [...$('#dirIn').files]; if (!files.length) return;
+  folderIndex.clear();
+  for (const f of files) {
+    const parts = f.webkitRelativePath.split('/'); folderName = parts[0];
+    if (AUDIO_RE.test(f.name) && !parts.some(x => x.startsWith('.'))) folderIndex.set(parts.slice(1).join('/'), { file: f });
+  }
+  setFolderConnected();
+});
+async function scanFolder() {
+  toast('Scanning music folder…', 60000);
+  const found = new Map();
+  async function walk(dir, prefix, depth) {
+    for await (const [name, h] of dir.entries()) {
+      if (name.startsWith('.')) continue;
+      if (h.kind === 'directory') { if (depth < 8) await walk(h, prefix + name + '/', depth + 1); }
+      else if (AUDIO_RE.test(name)) found.set(prefix + name, { handle: h });
+    }
+  }
+  try { await walk(folderHandle, '', 0); } catch (e) { toast('Could not read the folder: ' + e.message, 5000); return; }
+  folderIndex.clear(); found.forEach((v, k) => folderIndex.set(k, v));
+  folderName = folderHandle.name; setFolderConnected();
+}
+function setFolderConnected() {
+  folderState = 'connected'; localStorage.setItem('stagepads.folderName', folderName);
+  for (const [k, p] of players) if (k.startsWith('p:') && (!now || now.player !== p) && !tails.has(p)) disposePlayer(p);
+  toast(`Music folder “${folderName}” – ${folderIndex.size} song${folderIndex.size === 1 ? '' : 's'} found`);
+  renderGrid(); syncPlayers(); if (libDlg.open) renderLibrary();
+}
+async function reconnectFolder() {
+  if (folderHandle) {
+    try { if (await folderHandle.requestPermission({ mode: 'read' }) === 'granted') { await scanFolder(); return; } } catch {}
+  }
+  chooseFolder();
+}
+let bannerAction = null;
+function renderBanner() {
+  const b = $('#banner'); if (!sl) return;
+  const usesFolder = sl.pads.some(p => p && p.path), nMissing = sl.pads.filter(p => p && isMissing(p)).length;
+  let txt = '', btn = '';
+  if (!canUseFolder) {   // iPad / iPhone: songs live inside the app
+    if (nMissing) { txt = `⚠ ${nMissing} song${nMissing === 1 ? '' : 's'} in this setlist ${nMissing === 1 ? "isn't" : "aren't"} on this device yet. Pick the audio files and they'll be matched by name.`; btn = 'Import from Files'; bannerAction = relinkMissing; }
+    else if (isIOS && !isStandalone && !localStorage.getItem('stagepads.a2hsTip')) {
+      txt = '📲 For gigs: tap Share → “Add to Home Screen”. StagePads then runs full-screen, works offline, and iPadOS keeps your songs safe.'; btn = 'Got it';
+      bannerAction = () => { localStorage.setItem('stagepads.a2hsTip', '1'); renderBanner(); };
+    }
+  } else if (usesFolder && (folderState === 'needs-permission' || folderState === 'needs-reselect')) {
+    txt = `🔌 Your music folder “${folderName}” needs reconnecting before this setlist's songs can play.`; btn = 'Reconnect folder'; bannerAction = reconnectFolder;
+  } else if (usesFolder && folderState === 'none') {
+    txt = '📁 This setlist uses songs from a music folder on your computer.'; btn = 'Link music folder'; bannerAction = chooseFolder;
+  } else if (nMissing) {
+    txt = `⚠ ${nMissing} song${nMissing === 1 ? '' : 's'} in this setlist ${nMissing === 1 ? "wasn't" : "weren't"} found in “${folderName}”.`; btn = 'Choose another folder'; bannerAction = chooseFolder;
+  }
+  b.classList.toggle('show', !!txt); $('#bannerTxt').textContent = txt; $('#bannerBtn').textContent = btn;
+}
+$('#bannerBtn').addEventListener('click', () => bannerAction && bannerAction());
+
+/* ---- song library dialog ---- */
+const libDlg = $('#libDlg');
+let libTarget = { idx: null, replace: false };
+function nextSlot(start) {
+  for (let i = Math.max(0, start); i < sl.pads.length; i++) if (!sl.pads[i]) return i;
+  const j = sl.pads.findIndex(p => !p); return j >= 0 ? j : sl.pads.length;
+}
+let storedSongs = [];   // songs stored inside the app [{id,name}]
+async function openLibrary(idx, replace) {
+  libTarget = { idx, replace }; $('#libSearch').value = '';
+  storedSongs = (await DB.all('songs')).map(r => ({ id: r.id, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  renderLibrary(); libDlg.showModal();
+  if (folderState === 'connected' && !isIOS) $('#libSearch').focus();
+}
+function renderLibrary() {
+  const conn = folderState === 'connected', list = $('#libList');
+  $('#libTitle').textContent = isIOS ? 'Songs on this iPad' : 'Songs on this computer';
+  $('#libHead').hidden = !canUseFolder;
+  $('#libFolder').innerHTML = conn ? `📁 ${esc(folderName)}<small>${folderIndex.size} song${folderIndex.size === 1 ? '' : 's'}</small>`
+    : folderName ? `📁 ${esc(folderName)}<small>not connected</small>` : 'No music folder linked yet';
+  $('#libRescan').hidden = !(conn && folderHandle);
+  $('#libChange').textContent = folderName ? 'Choose another folder…' : 'Choose music folder…';
+  $('#libCopy').textContent = canUseFolder ? 'Import a file into the app instead…' : '＋ Import songs from Files…';
+  $('#libCopy').classList.toggle('primary', !canUseFolder);
+  $('#libCopy').hidden = !canUseFolder && !storedSongs.length;   // the big button in the list does the same job
+  $('#libNote').textContent = canUseFolder
+    ? 'Folder songs play straight from your computer – nothing is copied. Click songs in running order to fill the pads one after another.'
+    : 'Imported songs are saved inside StagePads on this device, so they play offline. Tap songs in running order to fill the pads one after another.';
+  const t = libTarget.idx;
+  $('#libTarget').innerHTML = libTarget.replace && sl.pads[t]
+    ? `Replacing pad <b>${t + 1}</b> – “${esc(sl.pads[t].name)}”`
+    : `${isIOS ? 'Tap' : 'Click'} a song to put it on pad <b>${nextSlot(t ?? 0) + 1}</b>`;
+
+  const q = $('#libSearch').value.trim().toLowerCase();
+  const sortKey = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  const usedPaths = new Set(sl.pads.filter(p => p && p.path).map(p => p.path));
+  const usedIds = new Set(sl.pads.filter(p => p && p.songId).map(p => p.songId));
+  const folderItems = conn ? [...folderIndex.keys()].filter(k => !q || k.toLowerCase().includes(q)).sort(sortKey) : [];
+  const appItems = storedSongs.filter(x => !q || x.name.toLowerCase().includes(q));
+  const used = '<span class="used">✓ in setlist</span>';
+  let html = '';
+  if (canUseFolder && !conn) html += `<li class="lib-empty">${folderName && folderState !== 'none'
+      ? `<button type="button" class="primary big" data-act="reconnect">🔌 Reconnect “${esc(folderName)}”</button>`
+      : `<button type="button" class="primary big" data-act="choose">📁 Choose your music folder</button>`}
+      <div style="margin-top:12px">Pick the folder where your backing tracks live. StagePads plays them straight from there.</div></li>`;
+  if (!canUseFolder && !storedSongs.length) html += `<li class="lib-empty"><button type="button" class="primary big" data-act="import">＋ Import songs from Files</button>
+      <div style="margin-top:12px">Pick backing tracks from the Files app – iCloud Drive, On My iPad, Dropbox, Google Drive… You can select several at once.</div></li>`;
+  if (folderItems.length && appItems.length) html += '<li class="lib-sec">MUSIC FOLDER</li>';
+  html += folderItems.slice(0, 1500).map(k => {
+    const i = k.lastIndexOf('/'), name = k.slice(i + 1), dir = i >= 0 ? k.slice(0, i) : '';
+    return `<li data-path="${esc(k)}"><span>🎵</span><div class="t"><div>${esc(name)}</div>${dir ? `<small>${esc(dir)}</small>` : ''}</div>${usedPaths.has(k) ? used : ''}</li>`;
+  }).join('');
+  if (appItems.length && (folderItems.length || canUseFolder)) html += '<li class="lib-sec">STORED IN THE APP</li>';
+  html += appItems.map(x => `<li data-song="${esc(x.id)}"><span>🎵</span><div class="t"><div>${esc(x.name)}</div></div>${usedIds.has(x.id) ? used : ''}</li>`).join('');
+  if (q && !folderItems.length && !appItems.length) html += '<li class="lib-empty">No songs match your search</li>';
+  else if (conn && !folderIndex.size && !appItems.length) html += '<li class="lib-empty">No audio files found in this folder</li>';
+  $('#libSearch').hidden = !(folderIndex.size && conn) && !storedSongs.length;
+  list.innerHTML = html;
+}
+$('#libList').addEventListener('click', async e => {
+  const a = e.target.closest('[data-act]');
+  if (a) { if (a.dataset.act === 'import') $('#libCopy').click(); else a.dataset.act === 'reconnect' ? reconnectFolder() : chooseFolder(); return; }
+  const li = e.target.closest('li[data-path],li[data-song]'); if (!li) return;
+  const src = li.dataset.path ? { path: li.dataset.path } : { songId: li.dataset.song };
+  const usedIdx = await addSources([src], libTarget.idx ?? 0, libTarget.replace && !!sl.pads[libTarget.idx]);
+  if (libTarget.replace) { libDlg.close(); return; }
+  libTarget.idx = usedIdx + 1; renderLibrary();
+  toast(`Added to pad ${usedIdx + 1}`, 1200);
+});
+$('#libSearch').addEventListener('input', renderLibrary);
+$('#libSearch').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+$('#libRescan').addEventListener('click', scanFolder);
+$('#libChange').addEventListener('click', chooseFolder);
+$('#libCopy').addEventListener('click', () => { const t = libTarget; libDlg.close(); pickFiles(t.idx ?? 0, t.replace && !!sl.pads[t.idx]); });
+
+const addPaths = (paths, start, replaceStart) => addSources(paths.map(path => ({ path })), start, replaceStart);
+async function addSources(sources, start = 0, replaceStart = false) {   // put folder songs ({path}) or stored songs ({songId}) on pads
+  let i = start, last = -1;
+  for (const [n, src] of sources.entries()) {
+    i = (n === 0 && replaceStart) ? i : nextSlot(i);
+    if (i >= sl.pads.length) { sl.rows++; sl.pads.push(...Array(sl.cols).fill(null)); }
+    let fname, blob = null;
+    if (src.path) { fname = src.path.split('/').pop(); blob = await getFolderFile(src.path).catch(() => null); }
+    else { const rec = await DB.get('songs', src.songId); if (!rec) continue; fname = rec.name; blob = rec.blob; }
+    const twin = src.songId && setlists.flatMap(x => x.pads).find(p => p && p.songId === src.songId); // same song used elsewhere
+    const old = sl.pads[i];
+    const pad = { ...(src.path ? { path: src.path } : { songId: src.songId }), file: fname,
+                  name: twin?.name || fname.replace(/\.[^.]+$/, '').replace(/_+/g, ' '),
+                  color: old?.color || PAD_COLORS[(i % (PAD_COLORS.length - 1)) + 1], volume: old?.volume ?? 1, loop: !!old?.loop,
+                  duration: twin?.duration || (blob ? await probeDuration(blob) : 0) };
+    if (old) { if (cuePad === old) cuePad = pad; if (lastPad === old) lastPad = pad; }
+    sl.pads[i] = pad; last = i; i++;
+  }
+  if (!cuePad && !now) cuePad = sl.pads.find(Boolean);
+  await saveSetlist(); renderGrid(); await syncPlayers(); gcSongs();
+  return last;
+}
+
+/* ================= setlist files on this computer ================= */
+const safeName = n => (n || 'Setlist').replace(/[\\/:*?"<>|]+/g, '-').trim();
+const setlistData = s => ({
+  format: 'stagepads-setlist', version: 1, id: s.id, name: s.name, rows: s.rows, cols: s.cols,
+  musicFolder: folderName || null, saved: new Date().toISOString(),
+  pads: s.pads.map(p => p && { path: p.path || null, file: p.file || null, name: p.name, color: p.color,
+    volume: p.volume, loop: !!p.loop, duration: Math.round((p.duration || 0) * 10) / 10, songId: p.songId || null }),
+});
+async function saveSetlistToFile(s) {
+  const json = JSON.stringify(setlistData(s), null, 2), fname = safeName(s.name) + '.stagepads.json';
+  const inApp = s.pads.filter(p => p && !p.path).length;
+  const warn = inApp ? ` (${inApp} song${inApp === 1 ? ' is' : 's are'} stored inside the app, not in your music folder – ${inApp === 1 ? 'it' : 'they'} will only open in this browser)` : '';
+  if (isIOS && navigator.canShare) {          // iPad: share sheet → Save to Files / AirDrop / Mail
+    const f = new File([json], fname, { type: 'application/json' });
+    if (navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: s.name }); }
+      catch (e) { if (e.name !== 'AbortError') toast('Could not share: ' + e.message, 5000); }
+      return;
+    }
+  }
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await showSaveFilePicker({ suggestedName: fname, startIn: folderHandle || 'documents',
+        types: [{ description: 'StagePads setlist', accept: { 'application/json': ['.json'] } }] });
+      const w = await h.createWritable(); await w.write(json); await w.close();
+      toast(`Saved “${s.name}” as ${h.name}${warn}`, warn ? 6000 : 2500);
+    } catch (e) { if (e.name !== 'AbortError') toast('Could not save: ' + e.message, 5000); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = fname;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`Saved ${fname} to your Downloads folder${warn}`, warn ? 6000 : 3000);
+}
+async function openSetlistFile(file) {
+  let d; try { d = JSON.parse(await file.text()); } catch { d = null; }
+  if (!d || d.format !== 'stagepads-setlist' || !Array.isArray(d.pads)) { toast("That file isn't a StagePads setlist", 4000); return; }
+  const stored = new Set(await DB.keys('songs'));
+  const byName = new Map();
+  for (const k of folderIndex.keys()) { const b = k.split('/').pop().toLowerCase(); if (!byName.has(b)) byName.set(b, k); }
+  const storedByName = new Map((await DB.all('songs')).map(r => [String(r.name).toLowerCase(), r.id]));
+  let missing = 0;
+  const pads = d.pads.map(p => {
+    if (!p) return null;
+    const pad = { name: String(p.name || p.file || 'Untitled'), file: p.file || '', color: p.color || PAD_COLORS[1],
+                  volume: typeof p.volume === 'number' ? p.volume : 1, loop: !!p.loop, duration: +p.duration || 0 };
+    if (p.path && folderIndex.has(p.path)) pad.path = p.path;                        // same place in the folder
+    else if (p.songId && stored.has(p.songId)) pad.songId = p.songId;                 // copy stored in this browser
+    else if (p.file && byName.has(p.file.toLowerCase())) pad.path = byName.get(p.file.toLowerCase()); // moved within folder
+    else if (p.file && storedByName.has(p.file.toLowerCase())) pad.songId = storedByName.get(p.file.toLowerCase()); // already imported on this device
+    else { pad.path = p.path || p.file || pad.name; missing++; }                       // not found (yet)
+    return pad;
+  });
+  const cols = Math.min(10, Math.max(1, d.cols | 0 || 4));
+  const rows = Math.max(1, d.rows | 0 || 3, Math.ceil(pads.length / cols));
+  while (pads.length < rows * cols) pads.push(null);
+  let s = setlists.find(x => x.id === d.id);
+  if (s && !confirm(`You already have the setlist “${s.name}”. Replace it with the version in this file?\n\nOK = replace   ·   Cancel = open it as a separate copy`)) s = null;
+  if (!s) { s = { id: (!d.id || setlists.some(x => x.id === d.id)) ? uid() : d.id, created: Date.now() }; setlists.push(s); }
+  Object.assign(s, { name: d.name || file.name.replace(/(\.stagepads)?\.json$/i, ''), rows, cols, pads: pads.slice(0, rows * cols) });
+  await DB.put('setlists', s);
+  await openSetlist(s.id); slDlg.close(); gcSongs();
+  toast(missing ? `Opened “${s.name}” – ${missing} song${missing === 1 ? '' : 's'} not found${folderState === 'connected' ? ` in “${folderName}”` : ' until you link your music folder'}`
+                : `Opened “${s.name}”`, missing ? 5000 : 2500);
+}
+/* match picked audio files to songs that are missing on this device (e.g. a setlist made on the Mac, opened on the iPad) */
+function relinkMissing() { fileTarget = { relink: true }; fileIn.value = ''; fileIn.click(); }
+async function relinkFiles(files) {
+  const norm = n => String(n || '').split('/').pop().toLowerCase().replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim();
+  const missing = []; setlists.forEach(x => x.pads.forEach(p => { if (p && isMissing(p)) missing.push([x, p]); }));
+  toast(`Importing ${files.length} song${files.length === 1 ? '' : 's'}…`, 60000);
+  let matched = 0, unmatched = []; const touched = new Set();
+  try {
+    for (const f of files) {
+      const k = norm(f.name);
+      const targets = missing.filter(([, p]) => isMissing(p) && [p.file, p.path, p.name].some(v => v && norm(v) === k));
+      if (!targets.length) { unmatched.push(f.name); continue; }
+      const blob = new Blob([f], { type: f.type || 'audio/mpeg' }), id = uid();
+      await DB.put('songs', { id, name: f.name, type: blob.type, size: f.size, blob, added: Date.now() });
+      const duration = await probeDuration(blob);
+      for (const [x, p] of targets) { p.songId = id; delete p.path; p.file = f.name; if (!p.duration) p.duration = duration; touched.add(x); }
+      matched++;
+    }
+    for (const x of touched) await DB.put('setlists', x);
+  } catch (e) { console.error(e); toast('Could not store the file: ' + e.message, 5000); }
+  renderGrid(); await syncPlayers();
+  const left = sl.pads.filter(p => p && isMissing(p)).length;
+  toast(`Matched ${matched} song${matched === 1 ? '' : 's'}` + (unmatched.length ? ` · ${unmatched.length} file${unmatched.length === 1 ? " didn't" : "s didn't"} match any missing song` : '') + (left ? ` · ${left} still missing` : ''), 5000);
+}
+$('#slOpenFile').addEventListener('click', () => { $('#slFileIn').value = ''; $('#slFileIn').click(); });
+$('#slFileIn').addEventListener('change', () => { const f = $('#slFileIn').files[0]; if (f) openSetlistFile(f); });
+$('#slSaveCur').addEventListener('click', () => saveSetlistToFile(sl));
+
+/* ================= start ================= */
+(async () => {
+  try { await DB.open(); } catch (e) { toast('Storage unavailable: ' + e.message, 8000); return; }
+  navigator.storage?.persist?.();
+  let folderGranted = false;
+  try {
+    const rec = await DB.get('meta', 'folder');
+    if (rec && rec.handle) {
+      folderHandle = rec.handle; folderName = rec.handle.name;
+      folderGranted = (await folderHandle.queryPermission({ mode: 'read' })) === 'granted';
+      folderState = 'needs-permission';
+    } else if (folderName) folderState = 'needs-reselect';
+  } catch {}
+  setlists = await DB.all('setlists');
+  if (!setlists.length) { const s = newSetlist('My Setlist'); await DB.put('setlists', s); setlists = [s]; }
+  await openSetlist(settings.lastSetlist);
+  requestAnimationFrame(tick);
+  if (folderGranted) scanFolder();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {}); // offline support
+})();
+</script>
+</body>
+</html>
